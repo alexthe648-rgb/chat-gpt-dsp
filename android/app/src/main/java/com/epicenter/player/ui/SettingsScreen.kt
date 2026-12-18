@@ -77,23 +77,23 @@ fun SettingsScreen() {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Eyebrow("PROCESAMIENTO DEL SISTEMA", Theme.gold)
-                    Text("Native DSP global", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Ecualización global", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 PillSwitch(if (engine.nativeDsp.isEnabled) "ON" else "OFF", engine.nativeDsp.isEnabled) { enabled ->
                     engine.nativeDsp.setEnabled(enabled, engine.settings)
                 }
             }
             Muted(
-                "Redirige la mezcla de otras apps al mismo motor DSP de Epicenter. Requiere Android 13+ y Shizuku activo.",
+                "Aplica el EQ de 32 bandas a la mezcla de salida del dispositivo, incluyendo Spotify y YouTube Music cuando el firmware lo permite. No requiere Shizuku.",
                 14.sp
             )
             Muted(engine.nativeDsp.statusMessage, 13.sp)
             Muted(
-                "Configura el sonido desde las pantallas habituales: EQ de 32 bandas, Epicenter y Efectos. Sus cambios se sincronizan con el procesamiento global.",
+                "Los cambios del EQ de Epicenter se sincronizan con el efecto global. Android aplica este efecto nativo después de mezclar el audio.",
                 13.sp
             )
             Muted(
-                "En Android compatibles, el audio capturado se desvía al motor y vuelve a salir procesado. La compatibilidad del fabricante se debe comprobar en el teléfono.",
+                "Experimental: Google marca la sesión global como obsoleta y algunos fabricantes la bloquean. Esta ruta aplica EQ nativo; no ejecuta el sintetizador de subarmónicos Epicenter ni el DspChain completo. Puede duplicar el EQ del reproductor propio.",
                 12.sp
             )
         }

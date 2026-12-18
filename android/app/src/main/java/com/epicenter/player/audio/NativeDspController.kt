@@ -1,104 +1,43 @@
 package com.epicenter.player.audio
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.ServiceConnection
-import android.content.pm.PackageManager
+import android.media.audiofx.DynamicsProcessing
 import android.os.Build
-import android.os.Bundle
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.epicenter.player.dsp.Eq
 import com.epicenter.player.dsp.Settings
-import rikka.shizuku.Shizuku
+import kotlin.math.max
+import kotlin.math.min
 
 /**
- * Control del modo Native DSP. El procesamiento corre en un UserService Shizuku
- * (UID shell), mientras los controles normales de la app siguen siendo la fuente
- * única de Settings.
+ * Ecualización global experimental mediante DynamicsProcessing en la sesión 0.
+ * Android aplica este efecto en la mezcla de salida; el fabricante puede rechazarlo.
+ * No ejecuta el DspChain Kotlin ni sintetiza subarmónicos personalizados.
  */
-class NativeDspController(context: Context) {
+class NativeDspController(@Suppress("UNUSED_PARAMETER") context: Context) {
 
     companion object {
-        private const val REQUEST_CODE = 7421
-        private const val SETTINGS_KEY = "settings"
+        private const val PRIORITY = Int.MAX_VALUE
+        private const val CHANNELS = 2
     }
 
-    private val appContext = context.applicationContext
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var remote: IGlobalDspService? = null
-    private var bound = false
-    private var pendingStart = false
+    private var effect: DynamicsProcessing? = null
     @Volatile private var latestSettings: Settings = Settings()
 
     var isEnabled by mutableStateOf(false)
         private set
+
     var statusMessage by mutableStateOf(
-        "Desactivado. El modo DSP global requiere Shizuku activo y Android 13 o posterior."
+        "Desactivado. Ecualización global experimental; depende del firmware."
     )
         private set
 
-    private val args = Shizuku.UserServiceArgs(
-        ComponentName(appContext, NativeDspUserService::class.java)
-    ).daemon(false)
-        .processNameSuffix("epicenter_native_dsp")
-        .debuggable(false)
-        .version(1)
-
-    private val permissionListener =
-        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-            if (requestCode == REQUEST_CODE) {
-                if (grantResult == PackageManager.PERMISSION_GRANTED && pendingStart) {
-                    pendingStart = false
-                    bindAndStart()
-                } else {
-                    pendingStart = false
-                    statusMessage = "No se concedió el permiso de Shizuku."
-                }
-            }
-        }
-
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            val service = IGlobalDspService.Stub.asInterface(binder)
-            remote = service
-            if (service == null) {
-                statusMessage = "Shizuku conectó, pero el servicio DSP no respondió."
-                return
-            }
-            try {
-                service.setSettings(settingsBundle(latestSettings))
-                val result = service.start()
-                isEnabled = service.isRunning()
-                statusMessage = result
-            } catch (e: Exception) {
-                isEnabled = false
-                statusMessage = "No se pudo iniciar Native DSP: ${e.message ?: "error Binder"}"
-            }
-        }
-
-        override fun onServiceDisconnected(name: ComponentName?) {
-            remote = null
-            bound = false
-            isEnabled = false
-            statusMessage = "Se perdió la conexión con Shizuku."
-        }
-    }
-
-    init {
-        Shizuku.addRequestPermissionResultListener(permissionListener)
-    }
-
     fun syncSettings(settings: Settings) {
         latestSettings = settings
-        try {
-            remote?.setSettings(settingsBundle(settings))
-        } catch (e: Exception) {
-            statusMessage = "No se pudieron sincronizar los ajustes DSP: ${e.message ?: "error"}"
-        }
+        val current = effect ?: return
+        applySettings(current, settings)
     }
 
     fun setEnabled(enable: Boolean, settings: Settings) {
@@ -108,76 +47,116 @@ class NativeDspController(context: Context) {
             return
         }
 
-        if (Build.VERSION.SDK_INT < 33) {
-            statusMessage = "Native DSP requiere Android 13 o posterior."
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             isEnabled = false
+            statusMessage = "Este modo requiere Android 9 o posterior."
             return
         }
 
         try {
-            if (!Shizuku.pingBinder()) {
-                statusMessage = "Abre Shizuku y activa su servicio mediante Depuración inalámbrica."
+            if (effect == null) {
+                statusMessage = "Solicitando ecualización global al sistema..."
+                val config = DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                    CHANNELS,
+                    true, Eq.BANDS,
+                    false, 0,
+                    false, 0,
+                    true
+                ).build()
+
+                val created = DynamicsProcessing(PRIORITY, 0, config)
+                effect = created
+                created.setControlStatusListener { audioEffect, granted ->
+                    val dp = audioEffect as? DynamicsProcessing
+                    if (granted && dp != null) {
+                        try {
+                            dp.enabled = true
+                            applySettings(dp, latestSettings)
+                            isEnabled = dp.enabled && dp.hasControl()
+                            statusMessage = if (isEnabled) {
+                                "Ecualización global activa en la salida del dispositivo."
+                            } else {
+                                "Android no permitió activar el efecto global."
+                            }
+                        } catch (e: Exception) {
+                            isEnabled = false
+                            statusMessage = "Error al activar el efecto global: " +
+                                (e.message ?: e.javaClass.simpleName)
+                        }
+                    } else {
+                        isEnabled = false
+                        statusMessage = "Android retiró el control de la mezcla global."
+                    }
+                }
+                created.setEnableStatusListener { audioEffect, enabled ->
+                    val dp = audioEffect as? DynamicsProcessing
+                    isEnabled = enabled && dp?.hasControl() == true
+                }
+
+                if (!created.hasControl()) {
+                    isEnabled = false
+                    statusMessage = "El firmware no concedió control de la mezcla global. " +
+                        "Prueba desactivar otros ecualizadores del sistema."
+                    return
+                }
+            }
+
+            val active = effect ?: throw IllegalStateException("El efecto global no se creó.")
+            if (!active.hasControl()) {
                 isEnabled = false
+                statusMessage = "El sistema no concedió control de la mezcla global."
                 return
             }
-            if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-                pendingStart = true
-                Shizuku.requestPermission(REQUEST_CODE)
-                statusMessage = "Autoriza Epicenter DSP dentro de Shizuku."
-                return
+            active.enabled = true
+            applySettings(active, settings)
+            isEnabled = active.enabled && active.hasControl()
+            statusMessage = if (isEnabled) {
+                "Ecualización global activa: EQ de 32 bandas aplicado a la mezcla de salida."
+            } else {
+                "Android no permitió activar el efecto global en este firmware."
             }
-            bindAndStart()
         } catch (e: Exception) {
             isEnabled = false
-            statusMessage = "Shizuku no está disponible: ${e.message ?: e.javaClass.simpleName}"
+            statusMessage = "Error al crear el efecto global: " +
+                (e.message ?: e.javaClass.simpleName)
+            releaseEffect()
         }
     }
 
-    private fun bindAndStart() {
-        if (bound) {
-            val service = remote
-            if (service != null) {
-                try {
-                    service.setSettings(settingsBundle(latestSettings))
-                    statusMessage = service.start()
-                    isEnabled = service.isRunning()
-                } catch (e: Exception) {
-                    isEnabled = false
-                    statusMessage = "Error iniciando DSP global: ${e.message ?: "desconocido"}"
-                }
-            }
+    private fun applySettings(dp: DynamicsProcessing, settings: Settings) {
+        if (!dp.hasControl()) {
+            isEnabled = false
+            statusMessage = "Se perdió el control del ecualizador global."
             return
         }
-        try {
-            statusMessage = "Conectando con el servicio Native DSP de Shizuku…"
-            Shizuku.bindUserService(args, connection)
-            bound = true
-        } catch (e: Exception) {
-            bound = false
-            isEnabled = false
-            statusMessage = "No pude iniciar el servicio Shizuku: ${e.message ?: "error"}"
+
+        for (i in 0 until Eq.BANDS) {
+            val requestedFrequency = settings.eqFreqs.getOrElse(i) { Eq.frequencies[i] }
+            val frequency = min(20_000f, max(20f, requestedFrequency))
+            val gain = if (settings.eqEnabled) {
+                settings.eqGains.getOrElse(i) { 0f }.coerceIn(-15f, 15f)
+            } else {
+                0f
+            }
+            dp.setPreEqBandAllChannelsTo(
+                i,
+                DynamicsProcessing.EqBand(true, frequency, gain)
+            )
         }
+        isEnabled = dp.enabled && dp.hasControl()
     }
 
     fun stop() {
-        pendingStart = false
-        val service = remote
-        remote = null
+        releaseEffect()
         isEnabled = false
-        try {
-            service?.stop()
-        } catch (_: Exception) { }
-        if (bound) {
-            try {
-                Shizuku.unbindUserService(args, connection, true)
-            } catch (_: Exception) { }
-        }
-        bound = false
-        statusMessage = "DSP global detenido."
+        statusMessage = "Ecualización global detenida."
     }
 
-    private fun settingsBundle(settings: Settings): Bundle =
-        Bundle().apply {
-            putSerializable(SETTINGS_KEY, settings)
-        }
+    private fun releaseEffect() {
+        val current = effect
+        effect = null
+        try { current?.enabled = false } catch (_: Exception) { }
+        try { current?.release() } catch (_: Exception) { }
+    }
 }
