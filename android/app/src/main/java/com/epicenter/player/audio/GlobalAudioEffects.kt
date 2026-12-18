@@ -49,10 +49,10 @@ class GlobalAudioEffects(context: Context) {
         private set
 
     init {
-        if (prefs.getBoolean("enabled", false)) setEnabled(true)
+        if (prefs.getBoolean("enabled", false)) setGlobalEnabled(true)
     }
 
-    fun setEnabled(enable: Boolean) {
+    fun setGlobalEnabled(enable: Boolean) {
         if (!enable) {
             try {
                 equalizer?.enabled = false

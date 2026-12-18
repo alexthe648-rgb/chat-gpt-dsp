@@ -80,7 +80,7 @@ fun SettingsScreen() {
                     Text("Audio global", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 PillSwitch(if (engine.globalAudio.isEnabled) "ON" else "OFF", engine.globalAudio.isEnabled) {
-                    engine.globalAudio.setEnabled(it)
+                    engine.globalAudio.setGlobalEnabled(it)
                 }
             }
             Muted(
