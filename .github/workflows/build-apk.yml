@@ -4,14 +4,14 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "epicenter-android.zip"
+      - "android/**"
       - ".github/workflows/build-apk.yml"
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Check out source
         uses: actions/checkout@v4
 
       - name: Set up Java 17
@@ -23,33 +23,18 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Unpack Android project
-        run: |
-          test -f epicenter-android.zip || { echo "Missing epicenter-android.zip in repository root"; exit 1; }
-          mkdir source
-          unzip -q epicenter-android.zip -d source
-          echo "Project files:"
-          find source -maxdepth 3 -type f | head -80
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
       - name: Build debug APK
-        run: |
-          if [ -f source/android/gradlew ]; then
-            chmod +x source/android/gradlew
-            cd source/android
-            ./gradlew :app:assembleDebug --stacktrace
-          elif [ -f source/gradlew ]; then
-            chmod +x source/gradlew
-            cd source
-            ./gradlew :app:assembleDebug --stacktrace
-          else
-            echo "Could not locate Gradle wrapper (gradlew). Check ZIP folder structure."
-            exit 1
-          fi
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: android-debug-apk
-          path: |
-            source/**/build/outputs/apk/debug/*.apk
+          name: Epicenter-APK
+          path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
