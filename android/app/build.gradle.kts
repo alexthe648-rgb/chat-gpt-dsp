@@ -11,8 +11,8 @@ android {
         applicationId = "com.epicenter.player"
         minSdk = 29
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.6124"
+        versionCode = 4
+        versionName = "2.6125"
     }
     buildTypes {
         release {
