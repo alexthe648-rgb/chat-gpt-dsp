@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "android/**"
+      - "epicenter-android.zip"
       - ".github/workflows/build-apk.yml"
 
 jobs:
@@ -24,28 +24,37 @@ jobs:
           java-version: "17"
 
       - name: Install Android SDK packages
-        shell: bash
-        run: |
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "Android sdkmanager not found in $ANDROID_HOME"
-            exit 1
-          fi
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle 8.9
+      - name: Install required Android SDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Extract Android project
+        run: |
+          test -f epicenter-android.zip || { echo "Missing epicenter-android.zip in repository root"; exit 1; }
+          unzip -q epicenter-android.zip -d .
+          test -f android/settings.gradle.kts
+          test -f android/app/build.gradle.kts
 
       - name: Build debug APK
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Build installable release APK
+        working-directory: android
+        run: gradle --no-daemon :app:assembleRelease --stacktrace
+
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: Epicenter-APK
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: Epicenter-APKs
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
