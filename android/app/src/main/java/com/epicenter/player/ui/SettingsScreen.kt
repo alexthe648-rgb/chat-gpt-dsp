@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -62,6 +64,84 @@ fun SettingsScreen() {
 
     ScreenScroll {
         ScreenHeader("PREFERENCES", "AJUSTES")
+
+        // Ecualizador nativo conectado a la mezcla global de Android (sesión 0).
+        Column(
+            Modifier.fillMaxWidth().cardStyle(radius = 24.dp).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Eyebrow("PROCESAMIENTO DEL SISTEMA", Theme.gold)
+                    Text("Audio global", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+                PillSwitch(if (engine.globalAudio.isEnabled) "ON" else "OFF", engine.globalAudio.isEnabled) {
+                    engine.globalAudio.setEnabled(it)
+                }
+            }
+            Muted(
+                "Intenta aplicar el ecualizador del sistema a la mezcla principal del teléfono, incluyendo otras apps. Depende de Android y del fabricante.",
+                14.sp
+            )
+            Muted(engine.globalAudio.statusMessage, 13.sp)
+
+            if (engine.globalAudio.isEnabled) {
+                if (engine.globalAudio.bands.isNotEmpty()) {
+                    Eyebrow("ECUALIZADOR GLOBAL", Theme.muted)
+                    engine.globalAudio.bands.forEach { band ->
+                        val frequencyLabel = if (band.frequencyHz >= 1000) {
+                            "${band.frequencyHz / 1000f} kHz"
+                        } else {
+                            "${band.frequencyHz} Hz"
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(frequencyLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Muted("${if (band.gainDb > 0f) "+" else ""}${"%.1f".format(band.gainDb)} dB", 12.sp)
+                        }
+                        Slider(
+                            value = band.gainDb,
+                            onValueChange = { engine.globalAudio.setBandGain(band.index, it) },
+                            valueRange = engine.globalAudio.minGainDb..engine.globalAudio.maxGainDb,
+                            colors = SliderDefaults.colors(
+                                thumbColor = Theme.gold,
+                                activeTrackColor = Theme.gold,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                            )
+                        )
+                    }
+                }
+                if (engine.globalAudio.bassBoostAvailable) {
+                    Eyebrow("REFUERZO DE BAJOS GLOBAL", Theme.muted)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Bass Boost", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Muted("${engine.globalAudio.bassBoostPercent.toInt()}%", 13.sp)
+                    }
+                    Slider(
+                        value = engine.globalAudio.bassBoostPercent,
+                        onValueChange = { engine.globalAudio.setBassBoost(it) },
+                        valueRange = 0f..100f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Theme.red,
+                            activeTrackColor = Theme.red,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                        )
+                    )
+                }
+            }
+
+            Muted(
+                "Esta primera versión usa los efectos globales que ofrece Android. Todavía no inyecta el sintetizador subarmónico, Concert Hall ni el DSP personalizado de Epicenter.",
+                12.sp
+            )
+        }
 
         // Temporizador de sueño
         Column(Modifier.fillMaxWidth().cardStyle(radius = 24.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

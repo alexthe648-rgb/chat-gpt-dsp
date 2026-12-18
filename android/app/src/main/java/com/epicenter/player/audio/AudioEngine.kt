@@ -74,6 +74,7 @@ class AudioEngine(private val context: Context) {
     val chain = DspChain()
     private val processor = DspAudioProcessor(chain)
     private val store = SettingsStore(context)
+    val globalAudio = GlobalAudioEffects(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
