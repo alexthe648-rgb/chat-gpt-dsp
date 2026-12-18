@@ -77,6 +77,7 @@ class MusicLibrary(private val context: Context) {
     /** Cuántas canciones agregadas a mano esperan justo después de la que suena. */
     private var manualCount = 0
     private var toastJob: Job? = null
+    private var attachedEngine: AudioEngine? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val prefs = context.getSharedPreferences("epicenter_library", Context.MODE_PRIVATE)
@@ -400,6 +401,7 @@ class MusicLibrary(private val context: Context) {
             RepeatMode.ONE -> RepeatMode.OFF
         }
         prefs.edit().putInt("repeat", repeatMode.ordinal).apply()
+        attachedEngine?.let { syncCrossfade(it) }
     }
 
     private fun rebuildQueue() {
@@ -412,6 +414,7 @@ class MusicLibrary(private val context: Context) {
         } else {
             originalQueue
         }
+        attachedEngine?.let { syncCrossfade(it) }
     }
 
     /** La canción que sigue cuando esta termina sola (respeta el repeat). */
@@ -447,6 +450,7 @@ class MusicLibrary(private val context: Context) {
         adjustManualBeforeRemoving(song)
         queue = queue.filter { it != song }
         originalQueue = originalQueue.filter { it != song }
+        attachedEngine?.let { syncCrossfade(it) }
     }
 
     private fun adjustManualBeforeRemoving(song: Song) {
@@ -475,6 +479,7 @@ class MusicLibrary(private val context: Context) {
         queue = newQueue
         originalQueue = newOriginal
         manualCount += 1
+        attachedEngine?.let { syncCrossfade(it) }
     }
 
     /** Cuando suena una canción de las agregadas a mano, deja de contar como pendiente. */
@@ -564,9 +569,25 @@ class MusicLibrary(private val context: Context) {
     }
 
     private fun start(song: Song, engine: AudioEngine) {
+        attachedEngine = engine
         advanceManual(song)
         currentSong = song
         engine.load(song.file, song.title, song.artist)
         engine.play()
+        syncCrossfade(engine)
+    }
+
+    /** Prepara la siguiente canción para una transición real entre dos reproductores. */
+    fun syncCrossfade(engine: AudioEngine) {
+        val upcoming = nextSong()?.takeIf { it != currentSong }
+        engine.prepareNext(upcoming)
+    }
+
+    /** Actualiza la cola cuando el reproductor secundario termina el crossfade. */
+    fun crossfadeCompleted(song: Song, engine: AudioEngine) {
+        advanceManual(song)
+        currentSong = song
+        attachedEngine = engine
+        syncCrossfade(engine)
     }
 }

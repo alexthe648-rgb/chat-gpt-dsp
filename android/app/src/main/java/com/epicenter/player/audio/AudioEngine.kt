@@ -34,6 +34,7 @@ import com.epicenter.player.dsp.OutputKind
 import com.epicenter.player.dsp.Settings
 import com.epicenter.player.dsp.SpectrumAnalyzer
 import com.epicenter.player.library.MusicLibrary
+import com.epicenter.player.library.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +46,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import kotlin.math.log10
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Lo que dibuja la pantalla digital en cada cuadro. Inmutable: se cambia el objeto completo. */
 class DisplayFrame(
@@ -71,23 +75,34 @@ class AudioEngine(private val context: Context) {
         val sleepOptions = listOf(15, 30, 45, 60, 90)
     }
 
-    val chain = DspChain()
-    private val processor = DspAudioProcessor(chain)
     private val store = SettingsStore(context)
+
+    // Cada reproductor tiene su propia cadena DSP para que el solapamiento no mezcle estados de filtros.
+    var settings by mutableStateOf(store.loadSettings()); private set
+    var customEqPresets by mutableStateOf(store.loadCustomPresets()); private set
+    private val chainA = DspChain().apply { this.settings = this@AudioEngine.settings }
+    private val chainB = DspChain().apply { this.settings = this@AudioEngine.settings }
+    var chain by mutableStateOf(chainA); private set
+
+    private val playerA = createPlayer(chainA)
+    private val playerB = createPlayer(chainB)
+    var player by mutableStateOf(playerA); private set
+    private var standbyPlayer: ExoPlayer = playerB
+    private var standbyChain: DspChain = chainB
+    private var preparedNextSong: Song? = null
+    private var preloadedSong: Song? = null
+    private var crossfadeIncoming: ExoPlayer? = null
+    private var crossfadeJob: Job? = null
+    private var playerSwitchListener: ((Player) -> Unit)? = null
+
+    /** Lo que ve el sistema (notificación, Bluetooth): next/previous usan la cola. */
+    var sessionPlayer by mutableStateOf<Player>(createSessionPlayer(playerA)); private set
+
     val nativeDsp = NativeDspController(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     lateinit var library: MusicLibrary
-
-    val player: ExoPlayer
-
-    /** Lo que ve el sistema (notificación, bluetooth): "siguiente" y "anterior" usan la cola. */
-    val sessionPlayer: Player
-
-    // ---- Estado visible ----
-    var settings by mutableStateOf(store.loadSettings()); private set
-    var customEqPresets by mutableStateOf(store.loadCustomPresets()); private set
 
     var isPlaying by mutableStateOf(false); private set
     var position by mutableStateOf(0.0); private set
@@ -140,16 +155,27 @@ class AudioEngine(private val context: Context) {
     private var smoothSub = FloatArray(BassAnalyzer.POINT_COUNT)
 
     init {
-        chain.settings = settings
+        chainA.settings = settings
+        chainB.settings = settings
+        attachPlayer(playerA)
+        attachPlayer(playerB)
         nativeDsp.syncSettings(settings)
 
+        audioManager.registerAudioDeviceCallback(object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = detectOutput()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = detectOutput()
+        }, null)
+        detectOutput(initial = true)
+    }
+
+    private fun createPlayer(dspChain: DspChain): ExoPlayer {
+        val processor = DspAudioProcessor(dspChain)
         val renderers = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
-                // Buffer corto (~120–200 ms) para que las gráficas vayan con lo que se oye
                 val buffers = DefaultAudioTrackBufferSizeProvider.Builder()
                     .setMinPcmBufferDurationUs(120_000)
                     .setMaxPcmBufferDurationUs(200_000)
@@ -160,8 +186,7 @@ class AudioEngine(private val context: Context) {
                     .build()
             }
         }
-
-        player = ExoPlayer.Builder(context, renderers)
+        return ExoPlayer.Builder(context, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -172,26 +197,10 @@ class AudioEngine(private val context: Context) {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+    }
 
-        player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-                if (playing) startTicker() else stopTicker()
-            }
-
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) duration = player.duration.coerceAtLeast(0) / 1000.0
-                if (state == Player.STATE_ENDED) library.trackFinished(this@AudioEngine)
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                val cause = error.cause
-                val detail = (cause?.javaClass?.simpleName ?: "") + " " + (cause?.message ?: error.message ?: "")
-                library.showToast("No pude reproducir: ${error.errorCodeName} $detail".take(220), 12000)
-            }
-        })
-
-        sessionPlayer = object : ForwardingPlayer(player) {
+    private fun createSessionPlayer(delegate: Player): Player =
+        object : ForwardingPlayer(delegate) {
             override fun getAvailableCommands(): Player.Commands =
                 super.getAvailableCommands().buildUpon()
                     .add(Player.COMMAND_SEEK_TO_NEXT)
@@ -213,11 +222,156 @@ class AudioEngine(private val context: Context) {
             override fun seekToPreviousMediaItem() = library.playPrevious(this@AudioEngine)
         }
 
-        audioManager.registerAudioDeviceCallback(object : AudioDeviceCallback() {
-            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = detectOutput()
-            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = detectOutput()
-        }, null)
-        detectOutput(initial = true)
+    private fun attachPlayer(source: ExoPlayer) {
+        source.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                if (source !== player) return
+                isPlaying = playing
+                if (playing) startTicker() else if (crossfadeIncoming == null) stopTicker()
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (source !== player) return
+                if (state == Player.STATE_READY) duration = source.duration.coerceAtLeast(0) / 1000.0
+                if (state == Player.STATE_ENDED && crossfadeJob?.isActive != true) {
+                    library.trackFinished(this@AudioEngine)
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val detail = error.cause?.message ?: error.message ?: error.errorCodeName
+                if (source === crossfadeIncoming) {
+                    cancelCrossfade()
+                    library.showToast("No pude preparar la siguiente canción: $detail".take(220), 12000)
+                } else if (source === player) {
+                    library.showToast("No pude reproducir: $detail".take(220), 12000)
+                }
+            }
+        })
+    }
+
+    fun setPlayerSwitchListener(listener: ((Player) -> Unit)?) {
+        playerSwitchListener = listener
+        listener?.invoke(sessionPlayer)
+    }
+
+    private fun mediaItem(file: File, songTitle: String, songArtist: String): MediaItem =
+        MediaItem.Builder()
+            .setUri(Uri.fromFile(file))
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(songTitle).setArtist(songArtist).build())
+            .build()
+
+    fun prepareNext(song: Song?) {
+        if (!settings.crossfadeEnabled || song == null || song.file == currentFile) {
+            resetStandby()
+            return
+        }
+        if (preloadedSong == song && standbyPlayer.mediaItemCount > 0) {
+            preparedNextSong = song
+            return
+        }
+        resetStandby()
+        standbyChain.settings = settings
+        standbyPlayer.volume = 0f
+        standbyPlayer.setMediaItem(mediaItem(song.file, song.title, song.artist))
+        standbyPlayer.prepare()
+        preloadedSong = song
+        preparedNextSong = song
+    }
+
+    private fun resetStandby() {
+        standbyPlayer.pause()
+        standbyPlayer.volume = 1f
+        standbyPlayer.stop()
+        standbyPlayer.clearMediaItems()
+        preloadedSong = null
+        preparedNextSong = null
+    }
+
+    private fun cancelCrossfade() {
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        val incoming = crossfadeIncoming
+        crossfadeIncoming = null
+        if (incoming != null) {
+            incoming.pause()
+            incoming.volume = 1f
+        }
+        player.volume = 1f
+        resetStandby()
+    }
+
+    private fun maybeStartCrossfade() {
+        if (!settings.crossfadeEnabled || crossfadeJob?.isActive == true) return
+        val next = preparedNextSong ?: return
+        val total = player.duration
+        if (total <= 0L || player.playbackState != Player.STATE_READY) return
+        val remaining = total - player.currentPosition
+        val fadeMs = minOf(settings.crossfadeDurationMs.toLong(), total / 2L)
+        if (fadeMs < 1000L) return
+        if (remaining in 1L..(fadeMs + 350L)) beginCrossfade(next, fadeMs)
+    }
+
+    private fun beginCrossfade(song: Song, fadeMs: Long) {
+        val outgoing = player
+        val incoming = standbyPlayer
+        val outgoingChain = chain
+        val incomingChain = standbyChain
+        if (incoming.mediaItemCount == 0 || incoming.playbackState != Player.STATE_READY) return
+
+        crossfadeIncoming = incoming
+        incoming.seekTo(0L)
+        incoming.volume = 0f
+        incoming.play()
+
+        crossfadeJob = scope.launch {
+            var elapsed = 0L
+            while (elapsed < fadeMs && isActive) {
+                if (outgoing.isPlaying && incoming.isPlaying) elapsed = (elapsed + 20L).coerceAtMost(fadeMs)
+                val progress = (elapsed.toFloat() / fadeMs).coerceIn(0f, 1f)
+                outgoing.volume = cos(progress * PI.toFloat() / 2f)
+                incoming.volume = sin(progress * PI.toFloat() / 2f)
+                delay(20)
+            }
+            if (!isActive) return@launch
+
+            if (!incoming.isPlaying) {
+                outgoing.volume = 1f
+                crossfadeIncoming = null
+                crossfadeJob = null
+                library.trackFinished(this@AudioEngine)
+                return@launch
+            }
+
+            outgoing.volume = 0f
+            outgoing.pause()
+            outgoing.stop()
+            outgoing.clearMediaItems()
+            outgoing.volume = 1f
+            incoming.volume = 1f
+
+            player = incoming
+            standbyPlayer = outgoing
+            chain = incomingChain
+            standbyChain = outgoingChain
+
+            preparedNextSong = null
+            preloadedSong = null
+            crossfadeIncoming = null
+            crossfadeJob = null
+            currentFile = song.file
+            title = song.title
+            artist = song.artist
+            hasTrack = true
+            position = incoming.currentPosition / 1000.0
+            duration = incoming.duration.coerceAtLeast(0L) / 1000.0
+            isPlaying = incoming.isPlaying
+
+            sessionPlayer = createSessionPlayer(incoming)
+            playerSwitchListener?.invoke(sessionPlayer)
+            library.crossfadeCompleted(song, this@AudioEngine)
+            startTicker()
+        }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -225,6 +379,7 @@ class AudioEngine(private val context: Context) {
     // ---------------------------------------------------------------------------------------
 
     fun load(file: File, songTitle: String, songArtist: String) {
+        cancelCrossfade()
         currentFile = file
         title = songTitle
         artist = songArtist
@@ -232,21 +387,20 @@ class AudioEngine(private val context: Context) {
         position = 0.0
         duration = 0.0
         autoTuneMessage = null
-        val item = MediaItem.Builder()
-            .setUri(Uri.fromFile(file))
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(songTitle).setArtist(songArtist).build())
-            .build()
-        player.setMediaItem(item)
+        player.volume = 1f
+        player.setMediaItem(mediaItem(file, songTitle, songArtist))
         player.prepare()
     }
 
     fun play() {
         if (!hasTrack) return
         player.play()
+        if (crossfadeIncoming != null) crossfadeIncoming?.play()
     }
 
     fun pause() {
         player.pause()
+        crossfadeIncoming?.pause()
     }
 
     fun toggle() {
@@ -254,13 +408,17 @@ class AudioEngine(private val context: Context) {
     }
 
     fun seekTo(seconds: Double) {
+        val next = preparedNextSong
+        cancelCrossfade()
         player.seekTo((seconds * 1000).toLong().coerceAtLeast(0))
         position = seconds
         if (!player.isPlaying) chain.clearTaps()
+        if (next != null && ::library.isInitialized) prepareNext(next)
     }
 
     /** Se acabó la última canción de la cola: se queda lista al principio, en pausa. */
     fun finishedLast() {
+        cancelCrossfade()
         player.pause()
         player.seekTo(0)
         position = 0.0
@@ -271,12 +429,17 @@ class AudioEngine(private val context: Context) {
     // ---------------------------------------------------------------------------------------
 
     fun update(change: (Settings) -> Settings) {
-        val next = change(settings)
-        if (next == settings) return
+        val previous = settings
+        val next = change(previous)
+        if (next == previous) return
         settings = next
-        chain.settings = next
+        chainA.settings = next
+        chainB.settings = next
         nativeDsp.syncSettings(next)
         if (next.profilesEnabled) profiles[outputKind] = next
+        if (next.crossfadeEnabled != previous.crossfadeEnabled || next.crossfadeDurationMs != previous.crossfadeDurationMs) {
+            if (::library.isInitialized) library.syncCrossfade(this)
+        }
         scheduleSave()
     }
 
@@ -462,6 +625,7 @@ class AudioEngine(private val context: Context) {
             while (isActive) {
                 position = player.currentPosition / 1000.0
                 if (duration <= 0.0 && player.duration > 0) duration = player.duration / 1000.0
+                maybeStartCrossfade()
                 if (!analyzing) {
                     analyzing = true
                     launch(Dispatchers.Default) {

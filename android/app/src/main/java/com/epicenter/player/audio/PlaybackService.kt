@@ -14,6 +14,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val engine = (application as EpicenterApp).engine
         session = MediaSession.Builder(this, engine.sessionPlayer).build()
+        engine.setPlayerSwitchListener { nextPlayer -> session?.setPlayer(nextPlayer) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
