@@ -4,15 +4,12 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "epicenter-android.zip"
+      - "android/**"
       - ".github/workflows/build-apk.yml"
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -23,24 +20,23 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK packages
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install required Android SDK
-        run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Extract Android project
+      - name: Verify project files
         run: |
-          test -f epicenter-android.zip || { echo "Missing epicenter-android.zip in repository root"; exit 1; }
-          unzip -q epicenter-android.zip -d .
           test -f android/settings.gradle.kts
           test -f android/app/build.gradle.kts
+          test -f android/app/src/main/AndroidManifest.xml
+          find android/app/src/main -type f | sort
 
       - name: Build debug APK
         working-directory: android
