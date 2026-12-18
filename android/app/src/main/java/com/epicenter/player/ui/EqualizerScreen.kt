@@ -478,7 +478,7 @@ private fun DrawScope.drawEq(measurer: TextMeasurer, engine: com.epicenter.playe
 
     if (parametric && selected < count) {
         val gainText = if (Eq.typeUsesGain(s.eqTypes[selected])) String.format(Locale.US, "%+.1f dB", s.eqGains[selected])
-        else .filterNames[s.eqTypes[selected].coerceIn(0, Eq.filterNames.size - 1)]
+        else Eq.filterNames[s.eqTypes[selected].coerceIn(0, Eq.filterNames.size - 1)]
         val m = measurer.measure("${formatFrequency(s.eqFreqs[selected])} · $gainText", TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold))
         drawText(m, topLeft = Offset(r.left + 6.dp.toPx(), r.top + 8.dp.toPx() - m.size.height / 2f))
     }
