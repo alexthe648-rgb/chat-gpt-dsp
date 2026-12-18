@@ -111,7 +111,7 @@ class EpicenterSynth {
         val subAmount = clampf(p[3], 0f, 1f)
         val subOctaves = (clampf(p[4], 0f, 2f) + 0.5f).toInt()
         val morph = clampf(p[5], 0f, 1f)
-        val floorHz = clampf(p[6], 15f, 40f)
+        val floorHz = clampf(p[6], 8f, 40f)
         val harmAmount = clampf(p[7], 0f, 1f)
         val character = clampf(p[8], 0f, 1f)
         val drive = clampf(p[9], 0f, 1f)
@@ -135,7 +135,7 @@ class EpicenterSynth {
         val attackFast = 1f - exp(-1f / (0.0015f * sr))
         val releaseFast = 1f - exp(-1f / (0.025f * sr))
         val attackBody = 1f - exp(-1f / (0.006f * sr))
-        val releaseBody = 1f - exp(-1f / ((0.06f + 0.44f * body) * sr))
+        val releaseBody = 1f - exp(-1f / ((0.10f + 0.65f * body) * sr))
         val knee = 0.12f
         val ratioInv = 1f - 0.85f * density
         val makeup = 1f + 1.2f * density
@@ -210,11 +210,13 @@ class EpicenterSynth {
             s[19] = since
 
             // 4. Capa SUB: onda limpia enganchada a la nota, una o dos octavas abajo
+            // Acumulador de fase circular: al completar un ciclo vuelve a 0.
+            // Antes se saturaba en 1.0 y la senoide se congelaba en silencio.
             var phase1 = s[23] + s[24]
-            if (phase1 > 1f) phase1 = 1f
+            if (phase1 >= 1f) phase1 -= 1f
             s[23] = phase1
             var phase2 = s[26] + s[27]
-            if (phase2 > 1f) phase2 = 1f
+            if (phase2 >= 1f) phase2 -= 1f
             s[26] = phase2
             s[29] += (target1 - s[29]) * 0.0005f
             s[30] += (target2 - s[30]) * 0.0005f

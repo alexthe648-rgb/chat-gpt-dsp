@@ -53,14 +53,14 @@ data class Settings(
     val epSub: Float = 0.7f,
     val epSubOct: Int = 0,
     val epWave: Float = 0.25f,
-    val epFloor: Float = 22f,
+    val epFloor: Float = 10f,
     val epHarm: Float = 0.5f,
     val epChar: Float = 0.4f,
     val epDrive: Float = 0.4f,
     val epCeil: Float = 260f,
-    val epPunch: Float = 0.5f,
-    val epBody: Float = 0.5f,
-    val epDens: Float = 0.4f,
+    val epPunch: Float = 0.38f,
+    val epBody: Float = 0.72f,
+    val epDens: Float = 0.48f,
     val epClean: Float = 0.3f,
     val epHead: Float = 0.3f,
 
@@ -80,7 +80,11 @@ data class Settings(
     val concertEnabled: Boolean = false,
     val concertRow: Float = 0.35f,
     val concertRoom: Float = 0.6f,
-    val concertCrowd: Float = 0.5f
+    val concertCrowd: Float = 0.5f,
+
+    // Transición suave entre canciones de la biblioteca local.
+    val crossfadeEnabled: Boolean = true,
+    val crossfadeDurationMs: Int = 5000
 ) : java.io.Serializable {
     // ---- Lo que de verdad suena en el Hall y el Surround ----
     // Con Concert Hall prendido, él manda sobre los dos; al apagarlo, el Surround
@@ -222,7 +226,7 @@ class EpicenterPreset(
 
     companion object {
         val balanced = EpicenterPreset(
-            "BALANCEADO", 10f, 80f, 0.7f, 0, 0.25f, 22f, 0.5f, 0.4f, 0.4f, 260f, 0.5f, 0.5f, 0.4f, 0.3f, 0.3f
+            "BALANCEADO", 10f, 80f, 0.78f, 0, 0.12f, 10f, 0.55f, 0.38f, 0.32f, 260f, 0.38f, 0.72f, 0.48f, 0.3f, 0.3f
         )
         val boom = EpicenterPreset(
             "BOOM", 16f, 70f, 0.95f, 2, 0.5f, 20f, 0.35f, 0.2f, 0.3f, 200f, 0.35f, 0.8f, 0.6f, 0.5f, 0.5f

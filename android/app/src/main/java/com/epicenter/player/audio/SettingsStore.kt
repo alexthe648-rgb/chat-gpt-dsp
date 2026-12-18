@@ -86,6 +86,7 @@ class SettingsStore(context: Context) {
     private fun toJson(s: Settings): JSONObject {
         val j = JSONObject()
         j.put("volume", s.volume.toDouble()).put("limiterEnabled", s.limiterEnabled).put("profilesEnabled", s.profilesEnabled)
+        j.put("crossfadeEnabled", s.crossfadeEnabled).put("crossfadeDurationMs", s.crossfadeDurationMs)
         j.put("eqEnabled", s.eqEnabled)
         j.put("eqGains", floats(s.eqGains)).put("eqFreqs", floats(s.eqFreqs))
         j.put("eqWidths", floats(s.eqWidths)).put("eqTypes", ints(s.eqTypes))
@@ -121,11 +122,13 @@ class SettingsStore(context: Context) {
         return Settings(
             volume = f("volume", d.volume), limiterEnabled = b("limiterEnabled", d.limiterEnabled),
             profilesEnabled = b("profilesEnabled", d.profilesEnabled),
+            crossfadeEnabled = b("crossfadeEnabled", d.crossfadeEnabled),
+            crossfadeDurationMs = i("crossfadeDurationMs", d.crossfadeDurationMs).coerceIn(1000, 12000),
             eqEnabled = b("eqEnabled", d.eqEnabled),
             eqGains = eqGains, eqFreqs = eqFreqs, eqWidths = eqWidths, eqTypes = eqTypes,
             epEnabled = b("epEnabled", d.epEnabled), epPower = f("epPower", d.epPower),
             epSweep = f("epSweep", d.epSweep), epSub = f("epSub", d.epSub), epSubOct = i("epSubOct", d.epSubOct),
-            epWave = f("epWave", d.epWave), epFloor = f("epFloor", d.epFloor), epHarm = f("epHarm", d.epHarm),
+            epWave = f("epWave", d.epWave), epFloor = f("epFloor", d.epFloor).let { if (it == 22f) 10f else it.coerceIn(8f, 40f) }, epHarm = f("epHarm", d.epHarm),
             epChar = f("epChar", d.epChar), epDrive = f("epDrive", d.epDrive), epCeil = f("epCeil", d.epCeil),
             epPunch = f("epPunch", d.epPunch), epBody = f("epBody", d.epBody), epDens = f("epDens", d.epDens),
             epClean = f("epClean", d.epClean), epHead = f("epHead", d.epHead),

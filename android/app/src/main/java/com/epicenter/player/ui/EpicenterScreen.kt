@@ -158,10 +158,10 @@ fun EpicenterScreen(onTab: (AppTab) -> Unit) {
                 listOf(
                     { m -> KnobCard("SUB", pct(s.epSub), s.epSub, 0f..1f, m, on, 104.dp) { v -> engine.update { it.copy(epSub = v) } } },
                     { m -> KnobCard("ONDA", waveName, s.epWave, 0f..1f, m, on, 104.dp) { v -> engine.update { it.copy(epWave = v) } } },
-                    { m -> KnobCard("PISO", "${s.epFloor.roundToInt()} Hz", s.epFloor, 15f..40f, m, on, 104.dp) { v -> engine.update { it.copy(epFloor = v) } } }
+                    { m -> KnobCard("PISO", "${s.epFloor.roundToInt()} Hz", s.epFloor, 8f..35f, m, on, 104.dp) { v -> engine.update { it.copy(epFloor = v) } } }
                 )
             )
-            Note("Onda: el seno es el más limpio y profundo; la cuadrada se siente más gruesa y suena más fuerte. Piso: si una nota caería más abajo que esta frecuencia, el sub se queda una octava más arriba para que no se pierda ni le pegue de más a la bocina.")
+            Note("Onda: el seno da el subgrave más suave; las formas más agresivas añaden armónicos. Piso: límite inferior del subgrave generado. Con 10–12 Hz permites notas de 16–20 Hz en un sistema capaz de reproducirlas; en bocinas pequeñas esas frecuencias pueden no sentirse.")
         }
 
         // ARMÓNICOS

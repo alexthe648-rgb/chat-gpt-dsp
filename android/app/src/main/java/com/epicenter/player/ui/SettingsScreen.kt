@@ -98,6 +98,45 @@ fun SettingsScreen() {
             )
         }
 
+        // Crossfade entre canciones de la biblioteca local.
+        Column(
+            Modifier.fillMaxWidth().cardStyle(radius = 24.dp).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Eyebrow("REPRODUCCIÓN", Theme.gold)
+                    Text("Crossfade", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+                PillSwitch(
+                    if (engine.settings.crossfadeEnabled) "ON" else "OFF",
+                    engine.settings.crossfadeEnabled
+                ) { enabled -> engine.update { it.copy(crossfadeEnabled = enabled) } }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Muted("Duración de mezcla", 14.sp)
+                Text("${engine.settings.crossfadeDurationMs / 1000f}s", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            Slider(
+                value = engine.settings.crossfadeDurationMs / 1000f,
+                onValueChange = { seconds ->
+                    engine.update { it.copy(crossfadeDurationMs = (seconds * 1000f).toInt().coerceIn(2000, 12000)) }
+                },
+                valueRange = 2f..12f,
+                steps = 9,
+                enabled = engine.settings.crossfadeEnabled,
+                colors = SliderDefaults.colors(
+                    thumbColor = Theme.red,
+                    activeTrackColor = Theme.red
+                )
+            )
+            Muted("Superpone el final de una canción con el inicio de la siguiente. Funciona con la música de la biblioteca de Epicenter.", 13.sp)
+        }
+
         // Temporizador de sueño
         Column(Modifier.fillMaxWidth().cardStyle(radius = 24.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
