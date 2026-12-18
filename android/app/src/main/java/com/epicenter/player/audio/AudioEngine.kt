@@ -216,6 +216,9 @@ class AudioEngine(private val context: Context) {
 
             override fun hasNextMediaItem(): Boolean = true
             override fun hasPreviousMediaItem(): Boolean = true
+            override fun play() = this@AudioEngine.play()
+            override fun pause() = this@AudioEngine.pause()
+            override fun seekTo(positionMs: Long) = this@AudioEngine.seekTo(positionMs / 1000.0)
             override fun seekToNext() = library.playNext(this@AudioEngine)
             override fun seekToNextMediaItem() = library.playNext(this@AudioEngine)
             override fun seekToPrevious() = library.playPrevious(this@AudioEngine)
