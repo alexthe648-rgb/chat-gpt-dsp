@@ -236,7 +236,7 @@ private fun ExportSheet(onDone: () -> Unit) {
                 for ((format, detail) in listOf(ExportFormat.M4A to "Ocupa poco", ExportFormat.WAV to "Sin pérdida, pesa mucho")) {
                     Column(
                         Modifier.weight(1f).cardStyle(highlight = engine.exportFormat == format, radius = 24.dp)
-                            .clickable { engine.setExportFormat(format) }.padding(18.dp),
+                            .clickable { engine.chooseExportFormat(format) }.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         DisplayText(format.extension.uppercase(), 24.sp)
