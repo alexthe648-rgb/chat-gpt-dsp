@@ -4,8 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "android/**"
-      - ".github/workflows/build-apk.yml"
+      - "android/BUILD_READY"
 
 jobs:
   build:
