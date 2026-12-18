@@ -1,7 +1,6 @@
 package com.epicenter.player.audio
 
 import android.content.Context
-import android.media.audiofx.AudioEffect
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import androidx.compose.runtime.getValue
@@ -67,9 +66,6 @@ class GlobalAudioEffects(context: Context) {
 
         try {
             val effect = equalizer ?: Equalizer(0, 0).also { equalizer = it }
-            if (effect.state != AudioEffect.STATE_INITIALIZED) {
-                throw IllegalStateException("Android no inicializó el ecualizador global.")
-            }
             if (!effect.hasControl()) {
                 throw IllegalStateException("Otro servicio de audio tiene el control del ecualizador global.")
             }
@@ -129,7 +125,7 @@ class GlobalAudioEffects(context: Context) {
         if (!isEnabled) return
         try {
             val effect = bassBoost ?: BassBoost(0, 0).also { bassBoost = it }
-            if (effect.state != AudioEffect.STATE_INITIALIZED || !effect.hasControl() || !effect.strengthSupported) {
+            if (!effect.hasControl() || !effect.strengthSupported) {
                 bassBoostAvailable = false
                 statusMessage = "Ecualizador global activo; el refuerzo de bajos global no está disponible."
                 return
@@ -146,8 +142,7 @@ class GlobalAudioEffects(context: Context) {
     private fun activateBassBoostIfAvailable() {
         try {
             val effect = bassBoost ?: BassBoost(0, 0).also { bassBoost = it }
-            bassBoostAvailable = effect.state == AudioEffect.STATE_INITIALIZED &&
-                effect.hasControl() && effect.strengthSupported
+            bassBoostAvailable = effect.hasControl() && effect.strengthSupported
             if (bassBoostAvailable) {
                 effect.setStrength((bassBoostPercent * 10f).roundToInt().coerceIn(0, 1000).toShort())
                 effect.enabled = bassBoostPercent > 0f
