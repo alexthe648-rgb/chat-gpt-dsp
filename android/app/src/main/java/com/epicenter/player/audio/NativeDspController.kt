@@ -12,7 +12,6 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.epicenter.player.BuildConfig
 import com.epicenter.player.dsp.Settings
 import rikka.shizuku.Shizuku
 
@@ -46,7 +45,7 @@ class NativeDspController(context: Context) {
         ComponentName(appContext, NativeDspUserService::class.java)
     ).daemon(false)
         .processNameSuffix("epicenter_native_dsp")
-        .debuggable(BuildConfig.DEBUG)
+        .debuggable(false)
         .version(1)
 
     private val permissionListener =

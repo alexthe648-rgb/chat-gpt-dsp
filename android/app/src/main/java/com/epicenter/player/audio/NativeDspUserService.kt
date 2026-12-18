@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  * Shizuku user-service: corre con identidad shell (ADB), registra una AudioPolicy
  * de loopback y procesa los streams redirigidos con el mismo DspChain del reproductor.
  */
-class NativeDspUserService : IGlobalDspService.Stub() {
+class NativeDspUserService() : IGlobalDspService.Stub() {
 
     private var context: Context? = null
     private val running = AtomicBoolean(false)
@@ -30,7 +30,6 @@ class NativeDspUserService : IGlobalDspService.Stub() {
     private var input: AudioRecord? = null
     private var output: AudioTrack? = null
 
-    constructor() {}
 
     @Keep
     constructor(context: Context) : this() {
