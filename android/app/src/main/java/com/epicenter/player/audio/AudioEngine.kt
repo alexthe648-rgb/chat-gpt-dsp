@@ -74,7 +74,7 @@ class AudioEngine(private val context: Context) {
     val chain = DspChain()
     private val processor = DspAudioProcessor(chain)
     private val store = SettingsStore(context)
-    val globalAudio = GlobalAudioEffects(context)
+    val nativeDsp = NativeDspController(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -141,6 +141,7 @@ class AudioEngine(private val context: Context) {
 
     init {
         chain.settings = settings
+        nativeDsp.syncSettings(settings)
 
         val renderers = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
@@ -274,6 +275,7 @@ class AudioEngine(private val context: Context) {
         if (next == settings) return
         settings = next
         chain.settings = next
+        nativeDsp.syncSettings(next)
         if (next.profilesEnabled) profiles[outputKind] = next
         scheduleSave()
     }

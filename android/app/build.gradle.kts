@@ -11,8 +11,8 @@ android {
         applicationId = "com.epicenter.player"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "2.6122"
+        versionCode = 2
+        versionName = "2.6123"
     }
     buildTypes {
         release {
@@ -28,7 +28,10 @@ android {
         jvmTarget = "17"
         freeCompilerArgs += listOf("-opt-in=androidx.media3.common.util.UnstableApi")
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        aidl = true
+    }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 
@@ -47,4 +50,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

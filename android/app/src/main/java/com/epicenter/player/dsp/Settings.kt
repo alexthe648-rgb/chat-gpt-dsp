@@ -81,7 +81,7 @@ data class Settings(
     val concertRow: Float = 0.35f,
     val concertRoom: Float = 0.6f,
     val concertCrowd: Float = 0.5f
-) {
+) : java.io.Serializable {
     // ---- Lo que de verdad suena en el Hall y el Surround ----
     // Con Concert Hall prendido, él manda sobre los dos; al apagarlo, el Surround
     // vuelve solo a como lo tenías.

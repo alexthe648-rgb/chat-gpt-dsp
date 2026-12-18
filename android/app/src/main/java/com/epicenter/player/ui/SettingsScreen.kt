@@ -65,7 +65,7 @@ fun SettingsScreen() {
     ScreenScroll {
         ScreenHeader("PREFERENCES", "AJUSTES")
 
-        // Ecualizador nativo conectado a la mezcla global de Android (sesión 0).
+        // Native DSP global: el mismo DspChain recibe y procesa el audio externo.
         Column(
             Modifier.fillMaxWidth().cardStyle(radius = 24.dp).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -77,68 +77,23 @@ fun SettingsScreen() {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Eyebrow("PROCESAMIENTO DEL SISTEMA", Theme.gold)
-                    Text("Audio global", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Native DSP global", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
-                PillSwitch(if (engine.globalAudio.isEnabled) "ON" else "OFF", engine.globalAudio.isEnabled) {
-                    engine.globalAudio.setGlobalEnabled(it)
+                PillSwitch(if (engine.nativeDsp.isEnabled) "ON" else "OFF", engine.nativeDsp.isEnabled) { enabled ->
+                    engine.nativeDsp.setEnabled(enabled, engine.settings)
                 }
             }
             Muted(
-                "Intenta aplicar el ecualizador del sistema a la mezcla principal del teléfono, incluyendo otras apps. Depende de Android y del fabricante.",
+                "Redirige la mezcla de otras apps al mismo motor DSP de Epicenter. Requiere Android 13+ y Shizuku activo.",
                 14.sp
             )
-            Muted(engine.globalAudio.statusMessage, 13.sp)
-
-            if (engine.globalAudio.isEnabled) {
-                if (engine.globalAudio.bands.isNotEmpty()) {
-                    Eyebrow("ECUALIZADOR GLOBAL", Theme.muted)
-                    engine.globalAudio.bands.forEach { band ->
-                        val frequencyLabel = if (band.frequencyHz >= 1000) {
-                            "${band.frequencyHz / 1000f} kHz"
-                        } else {
-                            "${band.frequencyHz} Hz"
-                        }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(frequencyLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Muted("${if (band.gainDb > 0f) "+" else ""}${"%.1f".format(band.gainDb)} dB", 12.sp)
-                        }
-                        Slider(
-                            value = band.gainDb,
-                            onValueChange = { engine.globalAudio.setBandGain(band.index, it) },
-                            valueRange = engine.globalAudio.minGainDb..engine.globalAudio.maxGainDb,
-                            colors = SliderDefaults.colors(
-                                thumbColor = Theme.gold,
-                                activeTrackColor = Theme.gold,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.14f)
-                            )
-                        )
-                    }
-                }
-                if (engine.globalAudio.bassBoostAvailable) {
-                    Eyebrow("REFUERZO DE BAJOS GLOBAL", Theme.muted)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Bass Boost", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Muted("${engine.globalAudio.bassBoostPercent.toInt()}%", 13.sp)
-                    }
-                    Slider(
-                        value = engine.globalAudio.bassBoostPercent,
-                        onValueChange = { engine.globalAudio.setBassBoost(it) },
-                        valueRange = 0f..100f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Theme.red,
-                            activeTrackColor = Theme.red,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.14f)
-                        )
-                    )
-                }
-            }
-
+            Muted(engine.nativeDsp.statusMessage, 13.sp)
             Muted(
-                "Esta primera versión usa los efectos globales que ofrece Android. Todavía no inyecta el sintetizador subarmónico, Concert Hall ni el DSP personalizado de Epicenter.",
+                "Configura el sonido desde las pantallas habituales: EQ de 32 bandas, Epicenter y Efectos. Sus cambios se sincronizan con el procesamiento global.",
+                13.sp
+            )
+            Muted(
+                "En Android compatibles, el audio capturado se desvía al motor y vuelve a salir procesado. La compatibilidad del fabricante se debe comprobar en el teléfono.",
                 12.sp
             )
         }
