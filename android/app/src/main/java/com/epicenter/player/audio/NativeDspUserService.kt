@@ -160,7 +160,7 @@ class NativeDspUserService : IGlobalDspService.Stub() {
         // Excluye la propia salida de Epicenter para evitar realimentación del loopback.
         val matchUid = ruleClass.getField("RULE_MATCH_UID").getInt(null)
         ruleBuilderClass.getMethod(
-            "excludeMixRule", Int::class.javaPrimitiveType, Any::class.java
+            "excludeMixRule", Int::class.javaPrimitiveType!!, Any::class.java
         ).invoke(ruleBuilder, matchUid, Process.myUid())
 
         val rule = ruleBuilderClass.getMethod("build").invoke(ruleBuilder)
@@ -175,7 +175,7 @@ class NativeDspUserService : IGlobalDspService.Stub() {
         mixBuilderClass.getMethod("setFormat", AudioFormat::class.java)
             .invoke(mixBuilder, format)
         val loopbackFlag = mixClass.getField("ROUTE_FLAG_LOOP_BACK").getInt(null)
-        mixBuilderClass.getMethod("setRouteFlags", Int::class.javaPrimitiveType)
+        mixBuilderClass.getMethod("setRouteFlags", Int::class.javaPrimitiveType!!)
             .invoke(mixBuilder, loopbackFlag)
         val mix = mixBuilderClass.getMethod("build").invoke(mixBuilder)
 
