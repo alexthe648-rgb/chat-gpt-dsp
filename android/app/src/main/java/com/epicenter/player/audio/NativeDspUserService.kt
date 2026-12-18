@@ -146,7 +146,7 @@ class NativeDspUserService : IGlobalDspService.Stub() {
         val usageRule = ruleClass.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null)
 
         val addRule = ruleBuilderClass.getMethod(
-            "addRule", AudioAttributes::class.java, Int::class.javaPrimitiveType
+            "addRule", AudioAttributes::class.java, Int::class.javaPrimitiveType!!
         )
         listOf(
             AudioAttributes.USAGE_UNKNOWN,
