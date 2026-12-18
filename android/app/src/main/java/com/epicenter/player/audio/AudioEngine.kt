@@ -312,7 +312,7 @@ class AudioEngine(private val context: Context) {
         store.saveCustomPresets(customEqPresets)
     }
 
-    fun setExportFormat(format: ExportFormat) {
+    fun chooseExportFormat(format: ExportFormat) {
         exportFormat = format
         store.exportFormat = format.ordinal
     }
