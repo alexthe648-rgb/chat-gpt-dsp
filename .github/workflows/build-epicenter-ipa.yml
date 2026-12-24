@@ -9,22 +9,22 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Check Epicenter source package
         run: |
-          if [ ! -f ios/Epicenter.swiftpm.zip ]; then
-            echo "::error::Missing ios/Epicenter.swiftpm.zip. Upload the Epicenter Swift Playgrounds package to this path."
+          if [ ! -f ios/Epicenter.zip ]; then
+            echo "::error::Missing ios/Epicenter.zip. Upload the Epicenter Swift Playgrounds package to this path."
             exit 1
           fi
 
       - name: Extract Swift Playgrounds package
         run: |
           mkdir -p ios/source
-          unzip -q ios/Epicenter.swiftpm.zip -d ios/source
+          unzip -q ios/Epicenter.zip -d ios/source
           PACKAGE="$(find ios/source -maxdepth 2 -name Package.swift -print -quit)"
           if [ -z "$PACKAGE" ]; then
             echo "::error::Package.swift was not found in the uploaded archive."
