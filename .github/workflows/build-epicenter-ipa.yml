@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -34,6 +34,14 @@ jobs:
           echo "SOURCE_DIR=$SOURCE_DIR" >> "$GITHUB_ENV"
           echo "Found Swift Playgrounds project: $SOURCE_DIR"
           find "$SOURCE_DIR" -maxdepth 2 -type f | sort
+
+      - name: Select Xcode 26.3
+        run: |
+          set -euo pipefail
+          test -d /Applications/Xcode_26.3.app
+          sudo xcode-select --switch /Applications/Xcode_26.3.app
+          xcodebuild -version
+          xcodebuild -showsdks
 
       - name: Install XcodeGen
         run: |
