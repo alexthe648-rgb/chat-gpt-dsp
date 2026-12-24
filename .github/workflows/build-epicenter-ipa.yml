@@ -1,4 +1,4 @@
-name: Build Epicenter IPA
+name: Build Epicenter IPA (extract and compile)
 
 on:
   workflow_dispatch:
