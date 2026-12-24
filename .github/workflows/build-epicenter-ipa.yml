@@ -110,6 +110,10 @@ jobs:
                   ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
               info:
                 path: Epicenter-Info.plist
+                properties:
+                  CFBundleDisplayName: Epicenter
+                  UIBackgroundModes:
+                    - audio
           YAML
           xcodegen generate --spec project.yml
           test -d Epicenter.xcodeproj
