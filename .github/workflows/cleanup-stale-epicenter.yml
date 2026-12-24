@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - ".github/workflows/cleanup-stale-epicenter.yml"
+      - "Epicenter.zip"
 
 permissions:
   actions: write
