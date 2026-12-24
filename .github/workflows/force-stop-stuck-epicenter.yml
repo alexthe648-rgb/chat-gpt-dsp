@@ -26,11 +26,10 @@ jobs:
               run_id: runId
             });
             if (["queued", "in_progress", "waiting", "requested", "pending"].includes(status.data.status)) {
-              await github.rest.actions.forceCancelWorkflowRun({
-                owner,
-                repo,
-                run_id: runId
-              });
+              await github.request(
+                "POST /repos/{owner}/{repo}/actions/runs/{run_id}/force-cancel",
+                { owner, repo, run_id: runId }
+              );
               core.info(`Force-cancel requested for stuck run ${runId}.`);
             } else {
               core.info(`Run ${runId} already has status ${status.data.status}.`);
