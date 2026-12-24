@@ -12,44 +12,51 @@ permissions:
 jobs:
   cleanup-and-dispatch:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
-      - name: Cancel stale Epicenter runs and dispatch clean build
+      - name: Cancel stale Epicenter runs, wait for runners, and dispatch clean build
         uses: actions/github-script@v7
         with:
           script: |
             const { owner, repo } = context.repo;
-            const runs = await github.paginate(
-              github.rest.actions.listWorkflowRuns,
-              {
-                owner,
-                repo,
-                workflow_id: "build-epicenter-ipa.yml",
-                per_page: 100
-              }
-            );
+            const workflowId = "build-epicenter-ipa.yml";
+            const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-            const active = runs.filter((run) =>
-              run.head_branch === "main" &&
-              ["queued", "in_progress", "waiting", "requested", "pending"].includes(run.status)
-            );
+            async function getActiveRuns() {
+              const runs = await github.paginate(
+                github.rest.actions.listWorkflowRuns,
+                { owner, repo, workflow_id: workflowId, per_page: 100 }
+              );
+              return runs.filter((run) =>
+                run.head_branch === "main" &&
+                ["queued", "in_progress", "waiting", "requested", "pending"].includes(run.status)
+              );
+            }
 
-            for (const run of active) {
-              try {
-                await github.rest.actions.cancelWorkflowRun({
-                  owner,
-                  repo,
-                  run_id: run.id
-                });
-                core.info(`Cancellation requested for stale run #${run.run_number} (${run.id}).`);
-              } catch (error) {
-                core.warning(`Could not cancel run ${run.id}: ${error.message}`);
+            for (let attempt = 1; attempt <= 30; attempt++) {
+              const active = await getActiveRuns();
+              if (active.length === 0) {
+                core.info("No stale Epicenter runs remain.");
+                break;
               }
+
+              core.info(`Cancellation pass ${attempt}; active runs: ${active.map((r) => r.run_number).join(", ")}`);
+              for (const run of active) {
+                try {
+                  await github.rest.actions.cancelWorkflowRun({ owner, repo, run_id: run.id });
+                  core.info(`Cancellation re-requested for run #${run.run_number}.`);
+                } catch (error) {
+                  core.warning(`Cancellation request for run #${run.run_number}: ${error.message}`);
+                }
+              }
+
+              await delay(5000);
             }
 
             await github.rest.actions.createWorkflowDispatch({
               owner,
               repo,
-              workflow_id: "build-epicenter-ipa.yml",
+              workflow_id: workflowId,
               ref: "main"
             });
             core.info("Dispatched a fresh IPA build from the latest main commit.");
