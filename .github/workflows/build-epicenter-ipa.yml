@@ -33,6 +33,7 @@ jobs:
           echo "PACKAGE_DIR=$(dirname "$PACKAGE")" >> "$GITHUB_ENV"
 
       - name: Archive Epicenter for iOS
+        working-directory: ${{ env.PACKAGE_DIR }}
         run: |
           xcodebuild -scheme Epicenter \
             -destination 'generic/platform=iOS' \
