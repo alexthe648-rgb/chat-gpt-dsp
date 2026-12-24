@@ -36,8 +36,13 @@ jobs:
           find "$SOURCE_DIR" -maxdepth 2 -type f | sort
 
       - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew install xcodegen
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
           xcodegen --version
           xcodebuild -version
           xcodebuild -showsdks
