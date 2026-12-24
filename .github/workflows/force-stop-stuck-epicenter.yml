@@ -19,7 +19,7 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
-            const runId = 51490244394;
+            const runId = 51493161380;
             const status = await github.rest.actions.getWorkflowRun({
               owner,
               repo,
