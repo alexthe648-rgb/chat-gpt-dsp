@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Checkout repository
@@ -46,6 +46,11 @@ jobs:
           path: ios/source
           if-no-files-found: error
           retention-days: 14
+
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
 
       - name: Discover Xcode scheme
         working-directory: ${{ env.PACKAGE_DIR }}
@@ -93,7 +98,13 @@ jobs:
           fi
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa"
-          zip -qr "$GITHUB_WORKSPACE/Epicenter-unsigned.ipa" Payload
+          ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/Epicenter-unsigned.ipa"
+
+      - name: Validate IPA structure
+        run: |
+          test -s Epicenter-unsigned.ipa
+          unzip -l Epicenter-unsigned.ipa
+          unzip -t Epicenter-unsigned.ipa
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
