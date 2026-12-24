@@ -9,104 +9,107 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify uploaded archive
+      - name: Verify and extract Swift Playgrounds source
         run: |
+          set -euo pipefail
           test -s Epicenter.zip
-          file Epicenter.zip
           unzip -t Epicenter.zip
-
-      - name: Extract Epicenter package
-        run: |
           mkdir -p ios/source
           unzip -oq Epicenter.zip -d ios/source
-          PACKAGE="$(find ios/source -maxdepth 6 -name Package.swift -print -quit)"
-          if [ -z "$PACKAGE" ]; then
-            echo "::error::Package.swift was not found after extracting Epicenter.zip."
-            find ios/source -maxdepth 4 -type f | head -100
+          SOURCE_DIR="$(find ios/source -maxdepth 6 -type d -name '*.swiftpm' -print -quit)"
+          if [ -z "$SOURCE_DIR" ]; then
+            echo "::error::No .swiftpm app project was found in Epicenter.zip"
+            find ios/source -maxdepth 5 -type f | sort | head -200
             exit 1
           fi
-          PACKAGE_DIR="$(cd "$(dirname "$PACKAGE")" && pwd)"
-          echo "PACKAGE_DIR=$PACKAGE_DIR" >> "$GITHUB_ENV"
-          echo "Extracted package at: $PACKAGE_DIR"
-          echo "----- Package.swift -----"
-          cat "$PACKAGE"
-          echo "----- Extracted files -----"
-          find ios/source -maxdepth 4 -type f | sort | head -150
+          test -f "$SOURCE_DIR/Package.swift"
+          test -f "$SOURCE_DIR/MusicPlayer App.swift"
+          test -d "$SOURCE_DIR/Assets.xcassets"
+          echo "SOURCE_DIR=$SOURCE_DIR" >> "$GITHUB_ENV"
+          echo "Found Swift Playgrounds project: $SOURCE_DIR"
+          find "$SOURCE_DIR" -maxdepth 2 -type f | sort
 
-      - name: Upload extracted source
-        uses: actions/upload-artifact@v4
-        with:
-          name: Epicenter-extracted-source
-          path: ios/source
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Show Xcode version
+      - name: Install XcodeGen
         run: |
+          brew install xcodegen
+          xcodegen --version
           xcodebuild -version
           xcodebuild -showsdks
 
-      - name: Discover Xcode scheme
-        working-directory: ${{ env.PACKAGE_DIR }}
+      - name: Generate a standard Xcode iOS project
         run: |
-          xcodebuild -list -json | tee "$RUNNER_TEMP/xcode-list.json"
-          SCHEME="$(python3 - "$RUNNER_TEMP/xcode-list.json" <<'PY'
-          import json, sys
-          data = json.load(open(sys.argv[1]))
-          found = []
-          def walk(value):
-              if isinstance(value, dict):
-                  for key, child in value.items():
-                      if key == "schemes" and isinstance(child, list):
-                          found.extend(str(item) for item in child)
-                      else:
-                          walk(child)
-              elif isinstance(value, list):
-                  for child in value:
-                      walk(child)
-          walk(data)
-          if not found:
-              raise SystemExit("No Xcode schemes were found in the extracted package.")
-          print("Epicenter" if "Epicenter" in found else found[0])
-          PY
-          )"
-          echo "IOS_SCHEME=$SCHEME" >> "$GITHUB_ENV"
-          echo "Using Xcode scheme: $SCHEME"
+          set -euo pipefail
+          cat > project.yml <<'YAML'
+          name: Epicenter
+          options:
+            bundleIdPrefix: com.alexthe648
+            deploymentTarget:
+              iOS: "26.0"
+            createIntermediateGroups: true
+          targets:
+            Epicenter:
+              type: application
+              platform: iOS
+              deploymentTarget: "26.0"
+              sources:
+                - path: ${SOURCE_DIR}
+                  excludes:
+                    - Package.swift
+                    - .swiftpm
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.alexthe648.epicenter
+                  PRODUCT_NAME: Epicenter
+                  SWIFT_VERSION: "5.0"
+                  TARGETED_DEVICE_FAMILY: "1,2"
+                  GENERATE_INFOPLIST_FILE: YES
+                  ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+              info:
+                properties:
+                  CFBundleDisplayName: Epicenter
+                  UIBackgroundModes:
+                    - audio
+          YAML
+          xcodegen generate --spec project.yml
+          test -d Epicenter.xcodeproj
+          xcodebuild -list -project Epicenter.xcodeproj
 
-      - name: Archive Epicenter for iOS
-        working-directory: ${{ env.PACKAGE_DIR }}
+      - name: Build Epicenter for physical iOS devices
         run: |
-          xcodebuild -scheme "$IOS_SCHEME" \
+          set -o pipefail
+          xcodebuild \
+            -project Epicenter.xcodeproj \
+            -scheme Epicenter \
+            -configuration Release \
+            -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/Epicenter.xcarchive" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            CODE_SIGNING_ALLOWED=NO archive
+            CODE_SIGNING_ALLOWED=NO \
+            build | tee "$RUNNER_TEMP/epicenter-build.log"
 
-      - name: Package unsigned IPA
+      - name: Package and validate unsigned IPA
         run: |
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
-          APP="$(find "$RUNNER_TEMP/Epicenter.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -print -quit)"
-          if [ -z "$APP" ]; then
-            echo "::error::No .app product was found in the Xcode archive."
+          set -euo pipefail
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/Epicenter.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::Epicenter.app was not produced by xcodebuild"
+            find "$RUNNER_TEMP/DerivedData/Build/Products" -maxdepth 3 -type d -name '*.app' -print || true
             exit 1
           fi
-          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
-          cd "$RUNNER_TEMP/ipa"
-          ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/Epicenter-unsigned.ipa"
-
-      - name: Validate IPA structure
-        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/Epicenter.app"
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/Epicenter-unsigned.ipa" Payload)
           test -s Epicenter-unsigned.ipa
-          unzip -l Epicenter-unsigned.ipa
           unzip -t Epicenter-unsigned.ipa
+          unzip -l Epicenter-unsigned.ipa | head -40
 
-      - name: Upload IPA artifact
+      - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: Epicenter-unsigned-IPA
