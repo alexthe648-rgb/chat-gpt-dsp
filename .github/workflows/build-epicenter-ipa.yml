@@ -36,14 +36,21 @@ jobs:
           find "$SOURCE_DIR" -maxdepth 2 -type f | sort
 
       - name: Install XcodeGen
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          set -euo pipefail
+          VERSION="2.49.1"
+          SHA256="85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b"
+          TOOL_DIR="$RUNNER_TEMP/xcodegen-$VERSION"
+          mkdir -p "$TOOL_DIR"
+          curl -fL --retry 3 --connect-timeout 20 \
+            -o "$TOOL_DIR/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$VERSION/xcodegen.zip"
+          echo "$SHA256  $TOOL_DIR/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q -o "$TOOL_DIR/xcodegen.zip" -d "$TOOL_DIR"
+          XCODEGEN="$TOOL_DIR/xcodegen/bin/xcodegen"
+          test -x "$XCODEGEN"
+          echo "$TOOL_DIR/xcodegen/bin" >> "$GITHUB_PATH"
+          "$XCODEGEN" --version
           xcodebuild -version
           xcodebuild -showsdks
 
