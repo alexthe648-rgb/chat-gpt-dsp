@@ -1,4 +1,4 @@
-name: Build Epicenter IPA (extract and compile)
+name: Build Epicenter IPA
 
 on:
   workflow_dispatch:
@@ -9,34 +9,75 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-26
+    runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check Epicenter source package
+      - name: Verify uploaded archive
         run: |
-          if [ ! -f Epicenter.zip ]; then
-            echo "::error::Missing Epicenter.zip in the repository root."
-            exit 1
-          fi
+          test -s Epicenter.zip
+          file Epicenter.zip
+          unzip -t Epicenter.zip
 
-      - name: Extract Swift Playgrounds package
+      - name: Extract Epicenter package
         run: |
           mkdir -p ios/source
-          mkdir -p "$RUNNER_TEMP/epicenter-source"
-          unzip -q Epicenter.zip -d "$RUNNER_TEMP/epicenter-source"
-          PACKAGE="$(find "$RUNNER_TEMP/epicenter-source" -maxdepth 3 -name Package.swift -print -quit)"
+          unzip -oq Epicenter.zip -d ios/source
+          PACKAGE="$(find ios/source -maxdepth 6 -name Package.swift -print -quit)"
           if [ -z "$PACKAGE" ]; then
-            echo "::error::Package.swift was not found in the uploaded archive."
+            echo "::error::Package.swift was not found after extracting Epicenter.zip."
+            find ios/source -maxdepth 4 -type f | head -100
             exit 1
           fi
-          echo "PACKAGE_DIR=$(dirname "$PACKAGE")" >> "$GITHUB_ENV"
+          PACKAGE_DIR="$(cd "$(dirname "$PACKAGE")" && pwd)"
+          echo "PACKAGE_DIR=$PACKAGE_DIR" >> "$GITHUB_ENV"
+          echo "Extracted package at: $PACKAGE_DIR"
+          echo "----- Package.swift -----"
+          cat "$PACKAGE"
+          echo "----- Extracted files -----"
+          find ios/source -maxdepth 4 -type f | sort | head -150
+
+      - name: Upload extracted source
+        uses: actions/upload-artifact@v4
+        with:
+          name: Epicenter-extracted-source
+          path: ios/source
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Discover Xcode scheme
+        working-directory: ${{ env.PACKAGE_DIR }}
+        run: |
+          xcodebuild -list -json | tee "$RUNNER_TEMP/xcode-list.json"
+          SCHEME="$(python3 - "$RUNNER_TEMP/xcode-list.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          found = []
+          def walk(value):
+              if isinstance(value, dict):
+                  for key, child in value.items():
+                      if key == "schemes" and isinstance(child, list):
+                          found.extend(str(item) for item in child)
+                      else:
+                          walk(child)
+              elif isinstance(value, list):
+                  for child in value:
+                      walk(child)
+          walk(data)
+          if not found:
+              raise SystemExit("No Xcode schemes were found in the extracted package.")
+          print("Epicenter" if "Epicenter" in found else found[0])
+          PY
+          )"
+          echo "IOS_SCHEME=$SCHEME" >> "$GITHUB_ENV"
+          echo "Using Xcode scheme: $SCHEME"
 
       - name: Archive Epicenter for iOS
         working-directory: ${{ env.PACKAGE_DIR }}
         run: |
-          xcodebuild -scheme Epicenter \
+          xcodebuild -scheme "$IOS_SCHEME" \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Epicenter.xcarchive" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
@@ -46,7 +87,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           APP="$(find "$RUNNER_TEMP/Epicenter.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -print -quit)"
-          test -n "$APP"
+          if [ -z "$APP" ]; then
+            echo "::error::No .app product was found in the Xcode archive."
+            exit 1
+          fi
           cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa"
           zip -qr "$GITHUB_WORKSPACE/Epicenter-unsigned.ipa" Payload
