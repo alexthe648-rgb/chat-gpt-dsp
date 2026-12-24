@@ -1,0 +1,58 @@
+name: Build Epicenter IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-epicenter-ipa.yml"
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Epicenter source package
+        run: |
+          if [ ! -f ios/Epicenter.swiftpm.zip ]; then
+            echo "::error::Missing ios/Epicenter.swiftpm.zip. Upload the Epicenter Swift Playgrounds package to this path."
+            exit 1
+          fi
+
+      - name: Extract Swift Playgrounds package
+        run: |
+          mkdir -p ios/source
+          unzip -q ios/Epicenter.swiftpm.zip -d ios/source
+          PACKAGE="$(find ios/source -maxdepth 2 -name Package.swift -print -quit)"
+          if [ -z "$PACKAGE" ]; then
+            echo "::error::Package.swift was not found in the uploaded archive."
+            exit 1
+          fi
+          echo "PACKAGE_DIR=$(dirname "$PACKAGE")" >> "$GITHUB_ENV"
+
+      - name: Archive Epicenter for iOS
+        run: |
+          xcodebuild -scheme Epicenter \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Epicenter.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO archive
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          APP="$(find "$RUNNER_TEMP/Epicenter.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qr "$GITHUB_WORKSPACE/Epicenter-unsigned.ipa" Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Epicenter-unsigned-IPA
+          path: Epicenter-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
