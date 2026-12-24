@@ -58,7 +58,7 @@ jobs:
               platform: iOS
               deploymentTarget: "26.0"
               sources:
-                - path: ${SOURCE_DIR}
+                - path: ios/source/Epicenter.swiftpm
                   excludes:
                     - Package.swift
                     - .swiftpm
