@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "ios/**"
+      - "Epicenter.zip"
       - ".github/workflows/build-epicenter-ipa.yml"
 
 jobs:
@@ -16,16 +16,17 @@ jobs:
 
       - name: Check Epicenter source package
         run: |
-          if [ ! -f ios/Epicenter.zip ]; then
-            echo "::error::Missing ios/Epicenter.zip. Upload the Epicenter Swift Playgrounds package to this path."
+          if [ ! -f Epicenter.zip ]; then
+            echo "::error::Missing Epicenter.zip in the repository root."
             exit 1
           fi
 
       - name: Extract Swift Playgrounds package
         run: |
           mkdir -p ios/source
-          unzip -q ios/Epicenter.zip -d ios/source
-          PACKAGE="$(find ios/source -maxdepth 2 -name Package.swift -print -quit)"
+          mkdir -p "$RUNNER_TEMP/epicenter-source"
+          unzip -q Epicenter.zip -d "$RUNNER_TEMP/epicenter-source"
+          PACKAGE="$(find "$RUNNER_TEMP/epicenter-source" -maxdepth 3 -name Package.swift -print -quit)"
           if [ -z "$PACKAGE" ]; then
             echo "::error::Package.swift was not found in the uploaded archive."
             exit 1
