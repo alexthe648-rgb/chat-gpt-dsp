@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/cleanup-stale-epicenter.yml"
       - "Epicenter.zip"
+      - ".github/workflows/build-epicenter-ipa.yml"
 
 permissions:
   actions: write
